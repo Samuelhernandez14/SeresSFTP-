@@ -32,6 +32,9 @@ DIAS_RETENCION = int(os.environ.get("DIAS_RETENCION", 15))  # el servidor borra 
 
 INTERVALO_PROGRESO = 10   # segundos entre mensajes de progreso del listado
 
+USAR_CACHE = os.environ.get("USAR_CACHE", "false").lower() == "true"   # ahora false por defecto
+CACHE_MAX_MIN = int(os.environ.get("CACHE_MAX_MIN", 30))               # el cache vence a los N minutos
+
 os.makedirs(RUTA_DESTINO, exist_ok=True)
 
 lock = threading.Lock()
@@ -281,13 +284,17 @@ def main():
     archivos = None
     if USAR_CACHE and LIMITE == 0 and os.path.exists(CACHE):
         try:
-            with open(CACHE, encoding="utf-8") as fc:
-                datos = json.load(fc)
-            if datos.get("ruta") == RUTA_REMOTA:
-                if datos.get("version") != 2:
-                    raise ValueError("cache antiguo sin fechas, se vuelve a listar")
-                archivos = [tuple(x) for x in datos["archivos"]]
-                escribir(f"Listado cargado desde {CACHE} (borra ese archivo para volver a listar)")
+            edad_min = (time.time() - os.path.getmtime(CACHE)) / 60
+            if edad_min > CACHE_MAX_MIN:
+                escribir(f"Cache de hace {edad_min:.0f} min (max {CACHE_MAX_MIN}): se vuelve a listar")
+            else:
+                with open(CACHE, encoding="utf-8") as fc:
+                    datos = json.load(fc)
+                if datos.get("ruta") == RUTA_REMOTA:
+                    if datos.get("version") != 2:
+                        raise ValueError("cache antiguo sin fechas, se vuelve a listar")
+                    archivos = [tuple(x) for x in datos["archivos"]]
+                    escribir(f"Listado cargado desde {CACHE} (edad {edad_min:.0f} min)")
         except Exception as e:
             escribir(f"No se pudo leer el cache: {e}")
 
